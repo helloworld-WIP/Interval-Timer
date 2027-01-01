@@ -6,39 +6,15 @@
   const RING_RADIUS = 124;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-  const PRESETS = {
-    hypertrophy: {
-      label: 'Hypertrophy',
-      work: 10,
-      rest: 20,
-      reps: 6,
-      sets: 1,
-      setRest: 0
-    },
-    hiit: {
-      label: 'HIIT',
-      work: 40,
-      rest: 20,
-      reps: 8,
-      sets: 1,
-      setRest: 0
-    },
-    strength: {
-      label: 'Strength Sets',
-      work: 20,
-      rest: 0,
-      reps: 4,
-      sets: 3,
-      setRest: 60
-    }
-  };
+  const TIME_FIELDS = ['work', 'rest', 'setRest'];
+  const MAX_TIME_SECONDS = 99 * 60 + 59;
 
   const FIELD_RULES = {
-    work: { min: 1, max: 3600, step: 5 },
-    rest: { min: 0, max: 3600, step: 5 },
+    work: { min: 1, max: MAX_TIME_SECONDS, secStep: 5, minStep: 1 },
+    rest: { min: 0, max: MAX_TIME_SECONDS, secStep: 5, minStep: 1 },
     reps: { min: 1, max: 99, step: 1 },
     sets: { min: 1, max: 99, step: 1 },
-    setRest: { min: 0, max: 3600, step: 15 }
+    setRest: { min: 0, max: MAX_TIME_SECONDS, secStep: 5, minStep: 1 }
   };
 
   const DEFAULT_CONFIG = {
@@ -49,7 +25,8 @@
     setRest: 0,
     nameRepsEnabled: false,
     repNames: [],
-    muted: false
+    muted: false,
+    savedPresets: []
   };
 
   // ==================== STATE ====================
@@ -79,18 +56,44 @@
   const setupView = document.getElementById('setup-view');
   const timerView = document.getElementById('timer-view');
 
-  const presetButtons = Array.from(document.querySelectorAll('.preset-btn'));
+  const presetsList = document.getElementById('presets-list');
+  const presetsEmpty = document.getElementById('presets-empty');
+  const openSavePresetBtn = document.getElementById('open-save-preset-btn');
+  const savePresetModal = document.getElementById('save-preset-modal');
+  const savePresetForm = document.getElementById('save-preset-form');
+  const savePresetSummary = document.getElementById('save-preset-summary');
+  const savePresetNameInput = document.getElementById('save-preset-name');
+  const cancelSavePresetBtn = document.getElementById('cancel-save-preset-btn');
+
   const muteButtons = [
     document.getElementById('mute-btn-setup'),
     document.getElementById('mute-btn-timer')
   ];
 
-  const fieldInputs = {
-    work: document.getElementById('input-work'),
-    rest: document.getElementById('input-rest'),
+  const timeDisplays = {
+    work: document.getElementById('display-work'),
+    rest: document.getElementById('display-rest'),
+    setRest: document.getElementById('display-setRest')
+  };
+
+  const timeInputs = {
+    work: {
+      min: document.getElementById('input-work-min'),
+      sec: document.getElementById('input-work-sec')
+    },
+    rest: {
+      min: document.getElementById('input-rest-min'),
+      sec: document.getElementById('input-rest-sec')
+    },
+    setRest: {
+      min: document.getElementById('input-setRest-min'),
+      sec: document.getElementById('input-setRest-sec')
+    }
+  };
+
+  const countInputs = {
     reps: document.getElementById('input-reps'),
-    sets: document.getElementById('input-sets'),
-    setRest: document.getElementById('input-setRest')
+    sets: document.getElementById('input-sets')
   };
 
   const toggleNameReps = document.getElementById('toggle-name-reps');
@@ -127,10 +130,29 @@
     return Math.min(max, Math.max(min, value));
   }
 
+  function sanitizePreset(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 32) : '';
+    if (!name) return null;
+    return {
+      id: typeof raw.id === 'string' ? raw.id : `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      work: clamp(parseInt(raw.work, 10) || DEFAULT_CONFIG.work, FIELD_RULES.work.min, FIELD_RULES.work.max),
+      rest: clamp(Number.isFinite(parseInt(raw.rest, 10)) ? parseInt(raw.rest, 10) : DEFAULT_CONFIG.rest, FIELD_RULES.rest.min, FIELD_RULES.rest.max),
+      reps: clamp(parseInt(raw.reps, 10) || DEFAULT_CONFIG.reps, FIELD_RULES.reps.min, FIELD_RULES.reps.max),
+      sets: clamp(parseInt(raw.sets, 10) || DEFAULT_CONFIG.sets, FIELD_RULES.sets.min, FIELD_RULES.sets.max),
+      setRest: clamp(Number.isFinite(parseInt(raw.setRest, 10)) ? parseInt(raw.setRest, 10) : DEFAULT_CONFIG.setRest, FIELD_RULES.setRest.min, FIELD_RULES.setRest.max),
+      nameRepsEnabled: Boolean(raw.nameRepsEnabled),
+      repNames: Array.isArray(raw.repNames)
+        ? raw.repNames.slice(0, 99).map((s) => (typeof s === 'string' ? s.slice(0, 32) : ''))
+        : []
+    };
+  }
+
   function loadConfig() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { ...DEFAULT_CONFIG, repNames: [] };
+      if (!raw) return { ...DEFAULT_CONFIG, repNames: [], savedPresets: [] };
       const parsed = JSON.parse(raw);
       return {
         work: clamp(parseInt(parsed.work, 10) || DEFAULT_CONFIG.work, FIELD_RULES.work.min, FIELD_RULES.work.max),
@@ -142,10 +164,13 @@
         repNames: Array.isArray(parsed.repNames)
           ? parsed.repNames.slice(0, 99).map((s) => (typeof s === 'string' ? s.slice(0, 32) : ''))
           : [],
-        muted: Boolean(parsed.muted)
+        muted: Boolean(parsed.muted),
+        savedPresets: Array.isArray(parsed.savedPresets)
+          ? parsed.savedPresets.map(sanitizePreset).filter(Boolean)
+          : []
       };
     } catch {
-      return { ...DEFAULT_CONFIG, repNames: [] };
+      return { ...DEFAULT_CONFIG, repNames: [], savedPresets: [] };
     }
   }
 
@@ -185,14 +210,41 @@
     return `Rep ${repIndexOneBased}`;
   }
 
+  function formatShortTime(totalSeconds) {
+    const secs = Math.max(0, Math.round(totalSeconds));
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    if (m === 0) return `${s}s`;
+    if (s === 0) return `${m}m`;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  function formatPresetSummary(preset) {
+    const base = `${formatShortTime(preset.work)} / ${formatShortTime(preset.rest)} · ${preset.reps}×${preset.sets}`;
+    return preset.setRest > 0 && preset.sets > 1
+      ? `${base} (${formatShortTime(preset.setRest)})`
+      : base;
+  }
+
   function matchesPreset(preset) {
-    return (
-      config.work === preset.work &&
-      config.rest === preset.rest &&
-      config.reps === preset.reps &&
-      config.sets === preset.sets &&
-      config.setRest === preset.setRest
-    );
+    if (
+      config.work !== preset.work ||
+      config.rest !== preset.rest ||
+      config.reps !== preset.reps ||
+      config.sets !== preset.sets ||
+      config.setRest !== preset.setRest ||
+      config.nameRepsEnabled !== preset.nameRepsEnabled
+    ) {
+      return false;
+    }
+    if (config.nameRepsEnabled) {
+      for (let i = 0; i < config.reps; i++) {
+        if ((config.repNames[i] || '').trim() !== (preset.repNames[i] || '').trim()) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   function buildPhases() {
@@ -427,15 +479,99 @@
   }
 
   function renderPresets() {
-    for (const btn of presetButtons) {
-      const preset = PRESETS[btn.dataset.preset];
-      btn.classList.toggle('active', Boolean(preset && matchesPreset(preset)));
+    const hasPresets = config.savedPresets.length > 0;
+    presetsList.hidden = !hasPresets;
+    presetsEmpty.hidden = hasPresets;
+    presetsList.innerHTML = '';
+    if (!hasPresets) return;
+
+    const fragment = document.createDocumentFragment();
+    for (const preset of config.savedPresets) {
+      const chip = document.createElement('div');
+      chip.className = 'preset-chip';
+      if (matchesPreset(preset)) {
+        chip.classList.add('active');
+      }
+
+      const loadBtn = document.createElement('button');
+      loadBtn.className = 'preset-btn';
+      loadBtn.type = 'button';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'preset-name';
+      nameEl.textContent = preset.name;
+
+      const metaEl = document.createElement('span');
+      metaEl.className = 'preset-meta';
+      metaEl.textContent = formatPresetSummary(preset);
+
+      loadBtn.appendChild(nameEl);
+      loadBtn.appendChild(metaEl);
+      loadBtn.addEventListener('click', () => {
+        ensureAudioUnlocked();
+        config.work = preset.work;
+        config.rest = preset.rest;
+        config.reps = preset.reps;
+        config.sets = preset.sets;
+        config.setRest = preset.setRest;
+        config.nameRepsEnabled = Boolean(preset.nameRepsEnabled);
+        config.repNames = Array.isArray(preset.repNames) ? preset.repNames.slice() : [];
+        saveConfig();
+        renderSetup();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'preset-delete-btn';
+      delBtn.type = 'button';
+      delBtn.setAttribute('aria-label', `Delete preset ${preset.name}`);
+      delBtn.textContent = '×';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!window.confirm(`Delete preset "${preset.name}"?`)) return;
+        config.savedPresets = config.savedPresets.filter((p) => p.id !== preset.id);
+        saveConfig();
+        renderPresets();
+      });
+
+      chip.appendChild(loadBtn);
+      chip.appendChild(delBtn);
+      fragment.appendChild(chip);
     }
+
+    presetsList.appendChild(fragment);
   }
 
   function renderSteppers() {
-    for (const field of Object.keys(FIELD_RULES)) {
-      const input = fieldInputs[field];
+    for (const field of TIME_FIELDS) {
+      const total = config[field];
+      const rules = FIELD_RULES[field];
+      const mins = Math.floor(total / 60);
+      const secs = total % 60;
+
+      if (timeDisplays[field]) {
+        timeDisplays[field].textContent = formatDuration(total);
+      }
+
+      const inputs = timeInputs[field];
+      if (document.activeElement !== inputs.min) {
+        inputs.min.value = String(mins);
+      }
+      if (document.activeElement !== inputs.sec) {
+        inputs.sec.value = String(secs).padStart(2, '0');
+      }
+
+      const decMin = document.querySelector(`.step-btn[data-action="dec"][data-field="${field}"][data-unit="min"]`);
+      const incMin = document.querySelector(`.step-btn[data-action="inc"][data-field="${field}"][data-unit="min"]`);
+      const decSec = document.querySelector(`.step-btn[data-action="dec"][data-field="${field}"][data-unit="sec"]`);
+      const incSec = document.querySelector(`.step-btn[data-action="inc"][data-field="${field}"][data-unit="sec"]`);
+      if (decMin) decMin.disabled = total <= rules.min;
+      if (incMin) incMin.disabled = mins >= 99;
+      if (decSec) decSec.disabled = total <= rules.min;
+      if (incSec) incSec.disabled = total >= rules.max;
+    }
+
+    for (const field of ['reps', 'sets']) {
+      const input = countInputs[field];
       const rules = FIELD_RULES[field];
       if (document.activeElement !== input) {
         input.value = String(config[field]);
@@ -535,9 +671,52 @@
     }
   }
 
-  function stepField(field, direction) {
+  function stepField(field, direction, unit) {
     const rules = FIELD_RULES[field];
-    setFieldValue(field, config[field] + direction * rules.step);
+    if (TIME_FIELDS.includes(field)) {
+      const delta = unit === 'min' ? direction * rules.minStep * 60 : direction * rules.secStep;
+      setFieldValue(field, config[field] + delta);
+    } else {
+      setFieldValue(field, config[field] + direction * rules.step);
+    }
+  }
+
+  function openSavePresetModal() {
+    ensureAudioUnlocked();
+    const setRestNote = config.setRest > 0 && config.sets > 1
+      ? ` · ${formatDuration(config.setRest)} set rest`
+      : '';
+    savePresetSummary.textContent = `${formatDuration(config.work)} work · ${formatDuration(config.rest)} rest · ${config.reps} reps × ${config.sets} ${config.sets === 1 ? 'set' : 'sets'}${setRestNote}`;
+    savePresetNameInput.value = '';
+    savePresetModal.hidden = false;
+    requestAnimationFrame(() => savePresetNameInput.focus());
+  }
+
+  function closeSavePresetModal() {
+    savePresetModal.hidden = true;
+    savePresetNameInput.blur();
+  }
+
+  function commitSavePreset(e) {
+    e.preventDefault();
+    const rawName = savePresetNameInput.value.trim().slice(0, 32);
+    const fallbackName = `${formatShortTime(config.work)}/${formatShortTime(config.rest)} · ${config.reps}×${config.sets}`;
+    const name = rawName || fallbackName;
+    const newPreset = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      work: config.work,
+      rest: config.rest,
+      reps: config.reps,
+      sets: config.sets,
+      setRest: config.setRest,
+      nameRepsEnabled: config.nameRepsEnabled,
+      repNames: config.repNames.slice(0, config.reps)
+    };
+    config.savedPresets.push(newPreset);
+    saveConfig();
+    closeSavePresetModal();
+    renderPresets();
   }
 
   function stopStepperRepeat() {
@@ -806,21 +985,15 @@
   // Unlock Web Audio on the very first tap anywhere
   document.addEventListener('pointerdown', ensureAudioUnlocked, { once: true, passive: true });
 
-  // Presets
-  for (const btn of presetButtons) {
-    btn.addEventListener('click', () => {
-      ensureAudioUnlocked();
-      const preset = PRESETS[btn.dataset.preset];
-      if (!preset) return;
-      config.work = preset.work;
-      config.rest = preset.rest;
-      config.reps = preset.reps;
-      config.sets = preset.sets;
-      config.setRest = preset.setRest;
-      saveConfig();
-      renderSetup();
-    });
-  }
+  // Save preset modal
+  openSavePresetBtn.addEventListener('click', openSavePresetModal);
+  cancelSavePresetBtn.addEventListener('click', closeSavePresetModal);
+  savePresetForm.addEventListener('submit', commitSavePreset);
+  savePresetModal.addEventListener('click', (e) => {
+    if (e.target === savePresetModal) {
+      closeSavePresetModal();
+    }
+  });
 
   // Mute toggles
   for (const btn of muteButtons) {
@@ -838,16 +1011,17 @@
   // Stepper buttons (single tap + press-and-hold)
   document.querySelectorAll('.step-btn').forEach((btn) => {
     const field = btn.dataset.field;
+    const unit = btn.dataset.unit || '';
     const dir = btn.dataset.action === 'inc' ? 1 : -1;
 
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       ensureAudioUnlocked();
-      stepField(field, dir);
+      stepField(field, dir, unit);
       stopStepperRepeat();
       repeatTimeoutId = setTimeout(() => {
         repeatIntervalId = setInterval(() => {
-          stepField(field, dir);
+          stepField(field, dir, unit);
         }, 90);
       }, 400);
     });
@@ -858,8 +1032,42 @@
     }
   });
 
-  // Tap-to-edit numeric inputs
-  for (const [field, input] of Object.entries(fieldInputs)) {
+  // Tap-to-edit time inputs (minutes + seconds)
+  for (const field of TIME_FIELDS) {
+    const { min: minInput, sec: secInput } = timeInputs[field];
+    const rules = FIELD_RULES[field];
+
+    const commitTime = () => {
+      const mRaw = parseInt(minInput.value, 10);
+      const sRaw = parseInt(secInput.value, 10);
+      const mins = Number.isFinite(mRaw) ? Math.max(0, mRaw) : Math.floor(config[field] / 60);
+      const secs = Number.isFinite(sRaw) ? Math.max(0, sRaw) : config[field] % 60;
+      const total = clamp(mins * 60 + secs, rules.min, rules.max);
+      setFieldValue(field, total);
+      minInput.value = String(Math.floor(total / 60));
+      secInput.value = String(total % 60).padStart(2, '0');
+    };
+
+    for (const input of [minInput, secInput]) {
+      input.addEventListener('focus', () => {
+        requestAnimationFrame(() => input.select());
+      });
+      input.addEventListener('input', () => {
+        input.value = input.value.replace(/[^0-9]/g, '').slice(0, 2);
+      });
+      input.addEventListener('blur', commitTime);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitTime();
+          input.blur();
+        }
+      });
+    }
+  }
+
+  // Tap-to-edit count inputs (reps, sets)
+  for (const [field, input] of Object.entries(countInputs)) {
     input.addEventListener('focus', () => {
       requestAnimationFrame(() => input.select());
     });
