@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Interval Timer</title>
+  <meta name="description" content="Fast, minimal, offline-ready interval workout timer.">
+
+  <!-- iOS PWA / Add to Home Screen -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Timer">
+  <meta name="theme-color" content="#000000">
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app">
+    <!-- ==================== SETUP VIEW ==================== -->
+    <section id="setup-view" class="view setup-view" aria-label="Workout Setup">
+      <header class="top-bar">
+        <h1 class="app-title">Interval Timer</h1>
+        <button
+          id="mute-btn-setup"
+          class="icon-btn"
+          type="button"
+          aria-label="Mute audio cues"
+          aria-pressed="false"
+        >
+          <svg class="icon-sound-on" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4V5z"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg class="icon-sound-off" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4V5z"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+      </header>
+
+      <div class="setup-scroll">
+        <!-- Quick Presets -->
+        <div class="presets-section" aria-label="Quick presets">
+          <div class="section-label">Presets</div>
+          <div class="presets-grid">
+            <button class="preset-btn" type="button" data-preset="hypertrophy">
+              <span class="preset-name">Hypertrophy</span>
+              <span class="preset-meta">10s / 20s rest / 6 reps</span>
+            </button>
+            <button class="preset-btn" type="button" data-preset="hiit">
+              <span class="preset-name">HIIT</span>
+              <span class="preset-meta">40s / 20s rest / 8 reps</span>
+            </button>
+            <button class="preset-btn" type="button" data-preset="strength">
+              <span class="preset-name">Strength Sets</span>
+              <span class="preset-meta">20s / 0s rest / 4 reps × 3 sets</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Interval Configuration Steppers -->
+        <div class="card settings-card" aria-label="Interval settings">
+          <div class="stepper-row" data-field="work">
+            <div class="stepper-label-group">
+              <label class="stepper-label" for="input-work">Work</label>
+              <span class="stepper-hint">seconds · ±5s</span>
+            </div>
+            <div class="stepper-controls">
+              <button class="step-btn" type="button" data-action="dec" data-field="work" aria-label="Decrease work time">−</button>
+              <div class="value-wrap">
+                <input id="input-work" class="value-input" type="text" inputmode="numeric" pattern="[0-9]*" data-field="work" aria-label="Work time in seconds" value="40">
+                <span class="value-unit">s</span>
+              </div>
+              <button class="step-btn" type="button" data-action="inc" data-field="work" aria-label="Increase work time">+</button>
+            </div>
+          </div>
+
+          <div class="stepper-row" data-field="rest">
+            <div class="stepper-label-group">
+              <label class="stepper-label" for="input-rest">Rest</label>
+              <span class="stepper-hint">seconds · ±5s</span>
+            </div>
+            <div class="stepper-controls">
+              <button class="step-btn" type="button" data-action="dec" data-field="rest" aria-label="Decrease rest time">−</button>
+              <div class="value-wrap">
+                <input id="input-rest" class="value-input" type="text" inputmode="numeric" pattern="[0-9]*" data-field="rest" aria-label="Rest time in seconds" value="20">
+                <span class="value-unit">s</span>
+              </div>
+              <button class="step-btn" type="button" data-action="inc" data-field="rest" aria-label="Increase rest time">+</button>
+            </div>
+          </div>
+
+          <div class="stepper-row" data-field="reps">
+            <div class="stepper-label-group">
+              <label class="stepper-label" for="input-reps">Reps per set</label>
+              <span class="stepper-hint">±1 rep</span>
+            </div>
+            <div class="stepper-controls">
+              <button class="step-btn" type="button" data-action="dec" data-field="reps" aria-label="Decrease reps per set">−</button>
+              <div class="value-wrap">
+                <input id="input-reps" class="value-input" type="text" inputmode="numeric" pattern="[0-9]*" data-field="reps" aria-label="Reps per set" value="8">
+              </div>
+              <button class="step-btn" type="button" data-action="inc" data-field="reps" aria-label="Increase reps per set">+</button>
+            </div>
+          </div>
+
+          <div class="stepper-row" data-field="sets">
+            <div class="stepper-label-group">
+              <label class="stepper-label" for="input-sets">Sets</label>
+              <span class="stepper-hint">±1 set</span>
+            </div>
+            <div class="stepper-controls">
+              <button class="step-btn" type="button" data-action="dec" data-field="sets" aria-label="Decrease sets">−</button>
+              <div class="value-wrap">
+                <input id="input-sets" class="value-input" type="text" inputmode="numeric" pattern="[0-9]*" data-field="sets" aria-label="Number of sets" value="1">
+              </div>
+              <button class="step-btn" type="button" data-action="inc" data-field="sets" aria-label="Increase sets">+</button>
+            </div>
+          </div>
+
+          <div class="stepper-row" data-field="setRest">
+            <div class="stepper-label-group">
+              <label class="stepper-label" for="input-setRest">Rest between sets</label>
+              <span class="stepper-hint">seconds · ±15s</span>
+            </div>
+            <div class="stepper-controls">
+              <button class="step-btn" type="button" data-action="dec" data-field="setRest" aria-label="Decrease rest between sets">−</button>
+              <div class="value-wrap">
+                <input id="input-setRest" class="value-input" type="text" inputmode="numeric" pattern="[0-9]*" data-field="setRest" aria-label="Rest between sets in seconds" value="0">
+                <span class="value-unit">s</span>
+              </div>
+              <button class="step-btn" type="button" data-action="inc" data-field="setRest" aria-label="Increase rest between sets">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible Rep Naming Toggle -->
+        <div class="card rep-names-card">
+          <div class="toggle-row">
+            <div class="stepper-label-group">
+              <span class="stepper-label" id="name-reps-label">Name Reps</span>
+              <span class="stepper-hint">Optional custom labels per rep</span>
+            </div>
+            <label class="switch" aria-labelledby="name-reps-label">
+              <input id="toggle-name-reps" type="checkbox">
+              <span class="switch-track">
+                <span class="switch-thumb"></span>
+              </span>
+            </label>
+          </div>
+          <div id="rep-names-panel" class="rep-names-panel" hidden>
+            <div id="rep-names-list" class="rep-names-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sticky Bottom Start Dock -->
+      <footer class="bottom-dock">
+        <div class="summary-bar">
+          <span id="summary-total">Total 7:40</span>
+          <span class="summary-dot" aria-hidden="true">·</span>
+          <span>5s count-in</span>
+        </div>
+        <button id="start-workout-btn" class="primary-btn start-btn" type="button">
+          Start Workout
+        </button>
+      </footer>
+    </section>
+
+    <!-- ==================== ACTIVE TIMER VIEW ==================== -->
+    <section id="timer-view" class="view timer-view" data-phase="count_in" aria-label="Active Timer" hidden>
+      <header class="top-bar timer-top-bar">
+        <button id="back-btn" class="ghost-btn" type="button" aria-label="Back to setup">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+          <span>Setup</span>
+        </button>
+
+        <div id="wake-status" class="wake-status" aria-live="polite" hidden>
+          <span class="wake-dot" aria-hidden="true"></span>
+          <span id="wake-status-text">Awake</span>
+        </div>
+
+        <button
+          id="mute-btn-timer"
+          class="icon-btn"
+          type="button"
+          aria-label="Mute audio cues"
+          aria-pressed="false"
+        >
+          <svg class="icon-sound-on" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4V5z"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg class="icon-sound-off" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4V5z"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+      </header>
+
+      <div class="timer-stage">
+        <div class="timer-meta">
+          <div id="phase-badge" class="phase-badge">GET READY</div>
+          <div id="set-rep-indicator" class="set-rep-indicator">Set 1 / 1 · Rep 1 / 8</div>
+          <div id="rep-name-display" class="rep-name-display">Rep 1</div>
+        </div>
+
+        <div class="ring-container">
+          <svg class="progress-ring" viewBox="0 0 280 280" aria-hidden="true">
+            <circle class="ring-track" cx="140" cy="140" r="124" />
+            <circle id="ring-progress" class="ring-progress" cx="140" cy="140" r="124" />
+          </svg>
+          <div class="clock-overlay">
+            <div id="clock-display" class="clock-display" aria-live="off">5</div>
+            <div id="clock-sub" class="clock-sub">seconds</div>
+          </div>
+        </div>
+
+        <div class="timer-footer-info">
+          <div id="next-up" class="next-up">Next: Work · 40s</div>
+          <div class="overall-progress">
+            <div class="overall-track">
+              <div id="overall-fill" class="overall-fill"></div>
+            </div>
+            <div class="overall-times">
+              <span id="elapsed-display">0:00</span>
+              <span id="remaining-display">7:40 left</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Thumb-Friendly Bottom Controls -->
+      <footer class="bottom-dock timer-controls-dock">
+        <div class="controls-row">
+          <button id="reset-btn" class="ctrl-btn secondary-btn" type="button">Reset</button>
+          <button id="play-pause-btn" class="ctrl-btn primary-btn" type="button">Pause</button>
+          <button id="skip-btn" class="ctrl-btn secondary-btn" type="button">Skip</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
