@@ -22,7 +22,10 @@
     rest: 20,
     reps: 8,
     sets: 1,
-    setRest: 0,
+    setRestEnabled: false,
+    setRest: 60,
+    customSetRestEnabled: false,
+    customSetRests: [],
     nameRepsEnabled: false,
     repNames: [],
     muted: false,
@@ -96,6 +99,12 @@
     sets: document.getElementById('input-sets')
   };
 
+  const toggleSetRest = document.getElementById('toggle-set-rest');
+  const setRestPanel = document.getElementById('set-rest-panel');
+  const toggleCustomSetRest = document.getElementById('toggle-custom-set-rest');
+  const customSetRestHint = document.getElementById('custom-set-rest-hint');
+  const customSetRestList = document.getElementById('custom-set-rest-list');
+
   const toggleNameReps = document.getElementById('toggle-name-reps');
   const repNamesPanel = document.getElementById('rep-names-panel');
   const repNamesList = document.getElementById('rep-names-list');
@@ -130,10 +139,21 @@
     return Math.min(max, Math.max(min, value));
   }
 
+  function sanitizeSetRestArray(arr, fallback) {
+    if (!Array.isArray(arr)) return [];
+    return arr.slice(0, 98).map((v) => {
+      const n = parseInt(v, 10);
+      return Number.isFinite(n) ? clamp(n, 0, MAX_TIME_SECONDS) : fallback;
+    });
+  }
+
   function sanitizePreset(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 32) : '';
     if (!name) return null;
+    const parsedSetRest = parseInt(raw.setRest, 10);
+    const setRestVal = clamp(Number.isFinite(parsedSetRest) ? parsedSetRest : 0, FIELD_RULES.setRest.min, FIELD_RULES.setRest.max);
+    const hasExplicitFlag = typeof raw.setRestEnabled === 'boolean';
     return {
       id: typeof raw.id === 'string' ? raw.id : `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       name,
@@ -141,7 +161,10 @@
       rest: clamp(Number.isFinite(parseInt(raw.rest, 10)) ? parseInt(raw.rest, 10) : DEFAULT_CONFIG.rest, FIELD_RULES.rest.min, FIELD_RULES.rest.max),
       reps: clamp(parseInt(raw.reps, 10) || DEFAULT_CONFIG.reps, FIELD_RULES.reps.min, FIELD_RULES.reps.max),
       sets: clamp(parseInt(raw.sets, 10) || DEFAULT_CONFIG.sets, FIELD_RULES.sets.min, FIELD_RULES.sets.max),
-      setRest: clamp(Number.isFinite(parseInt(raw.setRest, 10)) ? parseInt(raw.setRest, 10) : DEFAULT_CONFIG.setRest, FIELD_RULES.setRest.min, FIELD_RULES.setRest.max),
+      setRestEnabled: hasExplicitFlag ? raw.setRestEnabled : setRestVal > 0,
+      setRest: setRestVal,
+      customSetRestEnabled: Boolean(raw.customSetRestEnabled),
+      customSetRests: sanitizeSetRestArray(raw.customSetRests, setRestVal),
       nameRepsEnabled: Boolean(raw.nameRepsEnabled),
       repNames: Array.isArray(raw.repNames)
         ? raw.repNames.slice(0, 99).map((s) => (typeof s === 'string' ? s.slice(0, 32) : ''))
@@ -152,14 +175,20 @@
   function loadConfig() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { ...DEFAULT_CONFIG, repNames: [], savedPresets: [] };
+      if (!raw) return { ...DEFAULT_CONFIG, repNames: [], customSetRests: [], savedPresets: [] };
       const parsed = JSON.parse(raw);
+      const parsedSetRest = parseInt(parsed.setRest, 10);
+      const setRestVal = clamp(Number.isFinite(parsedSetRest) ? parsedSetRest : DEFAULT_CONFIG.setRest, FIELD_RULES.setRest.min, FIELD_RULES.setRest.max);
+      const hasExplicitFlag = typeof parsed.setRestEnabled === 'boolean';
       return {
         work: clamp(parseInt(parsed.work, 10) || DEFAULT_CONFIG.work, FIELD_RULES.work.min, FIELD_RULES.work.max),
         rest: clamp(Number.isFinite(parseInt(parsed.rest, 10)) ? parseInt(parsed.rest, 10) : DEFAULT_CONFIG.rest, FIELD_RULES.rest.min, FIELD_RULES.rest.max),
         reps: clamp(parseInt(parsed.reps, 10) || DEFAULT_CONFIG.reps, FIELD_RULES.reps.min, FIELD_RULES.reps.max),
         sets: clamp(parseInt(parsed.sets, 10) || DEFAULT_CONFIG.sets, FIELD_RULES.sets.min, FIELD_RULES.sets.max),
-        setRest: clamp(Number.isFinite(parseInt(parsed.setRest, 10)) ? parseInt(parsed.setRest, 10) : DEFAULT_CONFIG.setRest, FIELD_RULES.setRest.min, FIELD_RULES.setRest.max),
+        setRestEnabled: hasExplicitFlag ? parsed.setRestEnabled : setRestVal > 0,
+        setRest: setRestVal,
+        customSetRestEnabled: Boolean(parsed.customSetRestEnabled),
+        customSetRests: sanitizeSetRestArray(parsed.customSetRests, setRestVal),
         nameRepsEnabled: Boolean(parsed.nameRepsEnabled),
         repNames: Array.isArray(parsed.repNames)
           ? parsed.repNames.slice(0, 99).map((s) => (typeof s === 'string' ? s.slice(0, 32) : ''))
@@ -170,7 +199,7 @@
           : []
       };
     } catch {
-      return { ...DEFAULT_CONFIG, repNames: [], savedPresets: [] };
+      return { ...DEFAULT_CONFIG, repNames: [], customSetRests: [], savedPresets: [] };
     }
   }
 
@@ -219,11 +248,22 @@
     return `${m}:${String(s).padStart(2, '0')}`;
   }
 
+  function getSetRestForSet(setIndexOneBased, cfg = config) {
+    if (!cfg.setRestEnabled) return 0;
+    if (cfg.customSetRestEnabled) {
+      const val = cfg.customSetRests[setIndexOneBased - 1];
+      if (Number.isFinite(val)) return clamp(val, 0, MAX_TIME_SECONDS);
+    }
+    return clamp(cfg.setRest, 0, MAX_TIME_SECONDS);
+  }
+
   function formatPresetSummary(preset) {
     const base = `${formatShortTime(preset.work)} / ${formatShortTime(preset.rest)} · ${preset.reps}×${preset.sets}`;
-    return preset.setRest > 0 && preset.sets > 1
-      ? `${base} (${formatShortTime(preset.setRest)})`
-      : base;
+    if (preset.setRestEnabled && preset.sets > 1) {
+      if (preset.customSetRestEnabled) return `${base} (custom)`;
+      if (preset.setRest > 0) return `${base} (${formatShortTime(preset.setRest)})`;
+    }
+    return base;
   }
 
   function matchesPreset(preset) {
@@ -232,10 +272,19 @@
       config.rest !== preset.rest ||
       config.reps !== preset.reps ||
       config.sets !== preset.sets ||
+      config.setRestEnabled !== preset.setRestEnabled ||
       config.setRest !== preset.setRest ||
+      config.customSetRestEnabled !== preset.customSetRestEnabled ||
       config.nameRepsEnabled !== preset.nameRepsEnabled
     ) {
       return false;
+    }
+    if (config.customSetRestEnabled && config.sets > 1) {
+      for (let i = 1; i < config.sets; i++) {
+        if (getSetRestForSet(i, config) !== getSetRestForSet(i, preset)) {
+          return false;
+        }
+      }
     }
     if (config.nameRepsEnabled) {
       for (let i = 0; i < config.reps; i++) {
@@ -293,11 +342,12 @@
           });
           totalWorkoutSec += config.rest;
         } else if (isLastRep && !isLastSet) {
-          if (config.setRest > 0) {
+          const betweenSetRest = getSetRestForSet(s);
+          if (betweenSetRest > 0) {
             list.push({
               type: 'set_rest',
-              durationSec: config.setRest,
-              durationMs: config.setRest * 1000,
+              durationSec: betweenSetRest,
+              durationMs: betweenSetRest * 1000,
               set: s,
               rep: r,
               nextRep: 1,
@@ -306,7 +356,7 @@
               totalReps: config.reps,
               countsTowardWorkout: true
             });
-            totalWorkoutSec += config.setRest;
+            totalWorkoutSec += betweenSetRest;
           } else if (config.rest > 0) {
             list.push({
               type: 'rest',
@@ -332,8 +382,9 @@
   function calcTotalWorkoutSec() {
     let total = config.sets * config.reps * config.work;
     total += config.sets * Math.max(0, config.reps - 1) * config.rest;
-    if (config.sets > 1) {
-      total += (config.sets - 1) * (config.setRest > 0 ? config.setRest : config.rest);
+    for (let s = 1; s < config.sets; s++) {
+      const betweenSetRest = getSetRestForSet(s);
+      total += betweenSetRest > 0 ? betweenSetRest : config.rest;
     }
     return total;
   }
@@ -513,7 +564,10 @@
         config.rest = preset.rest;
         config.reps = preset.reps;
         config.sets = preset.sets;
+        config.setRestEnabled = Boolean(preset.setRestEnabled);
         config.setRest = preset.setRest;
+        config.customSetRestEnabled = Boolean(preset.customSetRestEnabled);
+        config.customSetRests = Array.isArray(preset.customSetRests) ? preset.customSetRests.slice() : [];
         config.nameRepsEnabled = Boolean(preset.nameRepsEnabled);
         config.repNames = Array.isArray(preset.repNames) ? preset.repNames.slice() : [];
         saveConfig();
@@ -649,10 +703,192 @@
     summaryTotal.textContent = `Total ${formatDuration(calcTotalWorkoutSec())}`;
   }
 
+  function setCustomSetRestValue(gapIndex, newTotal) {
+    const clamped = clamp(newTotal, 0, MAX_TIME_SECONDS);
+    if (config.customSetRests[gapIndex] === clamped) return;
+    config.customSetRests[gapIndex] = clamped;
+    saveConfig();
+    renderCustomSetRestRowValues(gapIndex);
+    renderPresets();
+    renderSummary();
+  }
+
+  function renderCustomSetRestRowValues(gapIndex) {
+    const row = customSetRestList.children[gapIndex];
+    if (!row) return;
+    const total = Number.isFinite(config.customSetRests[gapIndex])
+      ? config.customSetRests[gapIndex]
+      : config.setRest;
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    const totalEl = row.querySelector('.custom-set-rest-total');
+    const minInput = row.querySelector('input[data-unit="min"]');
+    const secInput = row.querySelector('input[data-unit="sec"]');
+    if (totalEl) totalEl.textContent = formatDuration(total);
+    if (minInput && document.activeElement !== minInput) minInput.value = String(mins);
+    if (secInput && document.activeElement !== secInput) secInput.value = String(secs).padStart(2, '0');
+    const decMin = row.querySelector('.step-btn[data-action="dec"][data-unit="min"]');
+    const incMin = row.querySelector('.step-btn[data-action="inc"][data-unit="min"]');
+    const decSec = row.querySelector('.step-btn[data-action="dec"][data-unit="sec"]');
+    const incSec = row.querySelector('.step-btn[data-action="inc"][data-unit="sec"]');
+    if (decMin) decMin.disabled = total <= 0;
+    if (incMin) incMin.disabled = mins >= 99;
+    if (decSec) decSec.disabled = total <= 0;
+    if (incSec) incSec.disabled = total >= MAX_TIME_SECONDS;
+  }
+
+  function bindHoldRepeat(btn, onStep) {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      ensureAudioUnlocked();
+      onStep();
+      stopStepperRepeat();
+      repeatTimeoutId = setTimeout(() => {
+        repeatIntervalId = setInterval(onStep, 90);
+      }, 400);
+    });
+    const cancelEvents = ['pointerup', 'pointerleave', 'pointercancel'];
+    for (const evt of cancelEvents) {
+      btn.addEventListener(evt, stopStepperRepeat);
+    }
+  }
+
+  function renderSetRestSection() {
+    toggleSetRest.checked = config.setRestEnabled;
+    setRestPanel.hidden = !config.setRestEnabled;
+    if (!config.setRestEnabled) return;
+
+    toggleCustomSetRest.checked = config.customSetRestEnabled;
+    const gapCount = Math.max(0, config.sets - 1);
+    const showHint = config.customSetRestEnabled && gapCount === 0;
+    const showList = config.customSetRestEnabled && gapCount > 0;
+    customSetRestHint.hidden = !showHint;
+    customSetRestList.hidden = !showList;
+
+    if (!showList) return;
+
+    for (let i = 0; i < gapCount; i++) {
+      if (!Number.isFinite(config.customSetRests[i])) {
+        config.customSetRests[i] = config.setRest;
+      }
+    }
+
+    if (customSetRestList.children.length === gapCount) {
+      for (let i = 0; i < gapCount; i++) {
+        renderCustomSetRestRowValues(i);
+      }
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (let i = 0; i < gapCount; i++) {
+      const item = document.createElement('div');
+      item.className = 'custom-set-rest-item';
+
+      const header = document.createElement('div');
+      header.className = 'custom-set-rest-header';
+      const label = document.createElement('span');
+      label.className = 'custom-set-rest-label';
+      label.textContent = `After Set ${i + 1}`;
+      const totalEl = document.createElement('span');
+      totalEl.className = 'custom-set-rest-total';
+      totalEl.textContent = formatDuration(config.customSetRests[i]);
+      header.appendChild(label);
+      header.appendChild(totalEl);
+
+      const grid = document.createElement('div');
+      grid.className = 'time-controls-grid';
+
+      const buildPair = (unit) => {
+        const ctrl = document.createElement('div');
+        ctrl.className = 'stepper-controls';
+
+        const decBtn = document.createElement('button');
+        decBtn.className = 'step-btn step-btn-sm';
+        decBtn.type = 'button';
+        decBtn.dataset.action = 'dec';
+        decBtn.dataset.unit = unit;
+        decBtn.setAttribute('aria-label', `Decrease rest after set ${i + 1} ${unit === 'min' ? 'minutes' : 'seconds'}`);
+        decBtn.textContent = '−';
+
+        const wrap = document.createElement('div');
+        wrap.className = 'value-wrap value-wrap-sm';
+        const input = document.createElement('input');
+        input.className = 'value-input value-input-sm';
+        input.type = 'text';
+        input.inputMode = 'numeric';
+        input.pattern = '[0-9]*';
+        input.dataset.unit = unit;
+        input.setAttribute('aria-label', `Rest after set ${i + 1} ${unit === 'min' ? 'minutes' : 'seconds'}`);
+        const unitSpan = document.createElement('span');
+        unitSpan.className = 'value-unit';
+        unitSpan.textContent = unit === 'min' ? 'm' : 's';
+        wrap.appendChild(input);
+        wrap.appendChild(unitSpan);
+
+        const incBtn = document.createElement('button');
+        incBtn.className = 'step-btn step-btn-sm';
+        incBtn.type = 'button';
+        incBtn.dataset.action = 'inc';
+        incBtn.dataset.unit = unit;
+        incBtn.setAttribute('aria-label', `Increase rest after set ${i + 1} ${unit === 'min' ? 'minutes' : 'seconds'}`);
+        incBtn.textContent = '+';
+
+        const delta = unit === 'min' ? 60 : 5;
+        bindHoldRepeat(decBtn, () => setCustomSetRestValue(i, config.customSetRests[i] - delta));
+        bindHoldRepeat(incBtn, () => setCustomSetRestValue(i, config.customSetRests[i] + delta));
+
+        input.addEventListener('focus', () => requestAnimationFrame(() => input.select()));
+        input.addEventListener('input', () => {
+          input.value = input.value.replace(/[^0-9]/g, '').slice(0, 2);
+        });
+        const commitCustom = () => {
+          const mIn = item.querySelector('input[data-unit="min"]');
+          const sIn = item.querySelector('input[data-unit="sec"]');
+          const mRaw = parseInt(mIn.value, 10);
+          const sRaw = parseInt(sIn.value, 10);
+          const cur = config.customSetRests[i];
+          const mins = Number.isFinite(mRaw) ? Math.max(0, mRaw) : Math.floor(cur / 60);
+          const secs = Number.isFinite(sRaw) ? Math.max(0, sRaw) : cur % 60;
+          const total = clamp(mins * 60 + secs, 0, MAX_TIME_SECONDS);
+          setCustomSetRestValue(i, total);
+          mIn.value = String(Math.floor(total / 60));
+          sIn.value = String(total % 60).padStart(2, '0');
+        };
+        input.addEventListener('blur', commitCustom);
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commitCustom();
+            input.blur();
+          }
+        });
+
+        ctrl.appendChild(decBtn);
+        ctrl.appendChild(wrap);
+        ctrl.appendChild(incBtn);
+        return ctrl;
+      };
+
+      grid.appendChild(buildPair('min'));
+      grid.appendChild(buildPair('sec'));
+      item.appendChild(header);
+      item.appendChild(grid);
+      fragment.appendChild(item);
+    }
+
+    customSetRestList.innerHTML = '';
+    customSetRestList.appendChild(fragment);
+    for (let i = 0; i < gapCount; i++) {
+      renderCustomSetRestRowValues(i);
+    }
+  }
+
   function renderSetup() {
     renderMuteButtons();
     renderPresets();
     renderSteppers();
+    renderSetRestSection();
     renderRepNames();
     renderSummary();
   }
@@ -669,6 +905,9 @@
     if (field === 'reps') {
       renderRepNames();
     }
+    if (field === 'sets' || (field === 'setRest' && config.customSetRestEnabled)) {
+      renderSetRestSection();
+    }
   }
 
   function stepField(field, direction, unit) {
@@ -683,9 +922,14 @@
 
   function openSavePresetModal() {
     ensureAudioUnlocked();
-    const setRestNote = config.setRest > 0 && config.sets > 1
-      ? ` · ${formatDuration(config.setRest)} set rest`
-      : '';
+    let setRestNote = '';
+    if (config.setRestEnabled && config.sets > 1) {
+      if (config.customSetRestEnabled) {
+        setRestNote = ' · custom set rest';
+      } else if (config.setRest > 0) {
+        setRestNote = ` · ${formatDuration(config.setRest)} set rest`;
+      }
+    }
     savePresetSummary.textContent = `${formatDuration(config.work)} work · ${formatDuration(config.rest)} rest · ${config.reps} reps × ${config.sets} ${config.sets === 1 ? 'set' : 'sets'}${setRestNote}`;
     savePresetNameInput.value = '';
     savePresetModal.hidden = false;
@@ -709,7 +953,10 @@
       rest: config.rest,
       reps: config.reps,
       sets: config.sets,
+      setRestEnabled: config.setRestEnabled,
       setRest: config.setRest,
+      customSetRestEnabled: config.customSetRestEnabled,
+      customSetRests: config.customSetRests.slice(0, Math.max(0, config.sets - 1)),
       nameRepsEnabled: config.nameRepsEnabled,
       repNames: config.repNames.slice(0, config.reps)
     };
@@ -735,6 +982,7 @@
     stopLoop();
     timerStatus = 'idle';
     releaseWakeLock();
+    document.body.classList.remove('is-timer-active');
     timerView.hidden = true;
     setupView.hidden = false;
     renderSetup();
@@ -753,6 +1001,8 @@
 
     setupView.hidden = true;
     timerView.hidden = false;
+    document.body.classList.add('is-timer-active');
+    window.scrollTo(0, 0);
 
     requestWakeLock();
     renderTimerFrame();
@@ -1013,23 +1263,7 @@
     const field = btn.dataset.field;
     const unit = btn.dataset.unit || '';
     const dir = btn.dataset.action === 'inc' ? 1 : -1;
-
-    btn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      ensureAudioUnlocked();
-      stepField(field, dir, unit);
-      stopStepperRepeat();
-      repeatTimeoutId = setTimeout(() => {
-        repeatIntervalId = setInterval(() => {
-          stepField(field, dir, unit);
-        }, 90);
-      }, 400);
-    });
-
-    const cancelEvents = ['pointerup', 'pointerleave', 'pointercancel'];
-    for (const evt of cancelEvents) {
-      btn.addEventListener(evt, stopStepperRepeat);
-    }
+    bindHoldRepeat(btn, () => stepField(field, dir, unit));
   });
 
   // Tap-to-edit time inputs (minutes + seconds)
@@ -1093,6 +1327,35 @@
       }
     });
   }
+
+  // Optional Set Rest toggles
+  toggleSetRest.addEventListener('change', () => {
+    config.setRestEnabled = toggleSetRest.checked;
+    if (config.setRestEnabled && config.setRest === 0) {
+      config.setRest = 60;
+    }
+    saveConfig();
+    renderSteppers();
+    renderSetRestSection();
+    renderPresets();
+    renderSummary();
+  });
+
+  toggleCustomSetRest.addEventListener('change', () => {
+    config.customSetRestEnabled = toggleCustomSetRest.checked;
+    if (config.customSetRestEnabled) {
+      const gapCount = Math.max(0, config.sets - 1);
+      for (let i = 0; i < gapCount; i++) {
+        if (!Number.isFinite(config.customSetRests[i])) {
+          config.customSetRests[i] = config.setRest;
+        }
+      }
+    }
+    saveConfig();
+    renderSetRestSection();
+    renderPresets();
+    renderSummary();
+  });
 
   // Collapsible Name Reps toggle
   toggleNameReps.addEventListener('change', () => {

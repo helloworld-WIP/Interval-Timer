@@ -137,33 +137,65 @@
               <button class="step-btn" type="button" data-action="inc" data-field="sets" aria-label="Increase sets">+</button>
             </div>
           </div>
+        </div>
 
-          <div class="stepper-row stepper-row-time" data-field="setRest">
-            <div class="time-row-header">
+        <!-- Separate Optional Set Rest Card -->
+        <div class="card set-rest-card" aria-label="Optional rest between sets">
+          <div class="toggle-row">
+            <div class="stepper-label-group">
+              <span class="stepper-label" id="set-rest-toggle-label">Set Rest</span>
+              <span class="stepper-hint">Optional rest timer between sets</span>
+            </div>
+            <label class="switch" aria-labelledby="set-rest-toggle-label">
+              <input id="toggle-set-rest" type="checkbox">
+              <span class="switch-track">
+                <span class="switch-thumb"></span>
+              </span>
+            </label>
+          </div>
+          <div id="set-rest-panel" class="set-rest-panel" hidden>
+            <div class="set-rest-default" data-field="setRest">
+              <div class="time-row-header">
+                <div class="stepper-label-group">
+                  <span class="stepper-label stepper-label-sm">Default rest per set</span>
+                  <span class="stepper-hint">±1m · ±5s</span>
+                </div>
+                <span id="display-setRest" class="time-total">0:00</span>
+              </div>
+              <div class="time-controls-grid" style="margin-top: 10px;">
+                <div class="stepper-controls">
+                  <button class="step-btn step-btn-sm" type="button" data-action="dec" data-field="setRest" data-unit="min" aria-label="Decrease set rest minutes">−</button>
+                  <div class="value-wrap value-wrap-sm">
+                    <input id="input-setRest-min" class="value-input value-input-sm" type="text" inputmode="numeric" pattern="[0-9]*" data-field="setRest" data-unit="min" aria-label="Set rest minutes" value="0">
+                    <span class="value-unit">m</span>
+                  </div>
+                  <button class="step-btn step-btn-sm" type="button" data-action="inc" data-field="setRest" data-unit="min" aria-label="Increase set rest minutes">+</button>
+                </div>
+                <div class="stepper-controls">
+                  <button class="step-btn step-btn-sm" type="button" data-action="dec" data-field="setRest" data-unit="sec" aria-label="Decrease set rest seconds">−</button>
+                  <div class="value-wrap value-wrap-sm">
+                    <input id="input-setRest-sec" class="value-input value-input-sm" type="text" inputmode="numeric" pattern="[0-9]*" data-field="setRest" data-unit="sec" aria-label="Set rest seconds" value="0">
+                    <span class="value-unit">s</span>
+                  </div>
+                  <button class="step-btn step-btn-sm" type="button" data-action="inc" data-field="setRest" data-unit="sec" aria-label="Increase set rest seconds">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="toggle-row custom-set-rest-toggle-row">
               <div class="stepper-label-group">
-                <span class="stepper-label">Rest between sets</span>
-                <span class="stepper-hint">±1m · ±5s</span>
+                <span class="stepper-label stepper-label-sm" id="custom-set-rest-label">Custom per set</span>
+                <span class="stepper-hint">Set a different rest after each set</span>
               </div>
-              <span id="display-setRest" class="time-total">0:00</span>
+              <label class="switch" aria-labelledby="custom-set-rest-label">
+                <input id="toggle-custom-set-rest" type="checkbox">
+                <span class="switch-track">
+                  <span class="switch-thumb"></span>
+                </span>
+              </label>
             </div>
-            <div class="time-controls-grid">
-              <div class="stepper-controls">
-                <button class="step-btn step-btn-sm" type="button" data-action="dec" data-field="setRest" data-unit="min" aria-label="Decrease rest between sets minutes">−</button>
-                <div class="value-wrap value-wrap-sm">
-                  <input id="input-setRest-min" class="value-input value-input-sm" type="text" inputmode="numeric" pattern="[0-9]*" data-field="setRest" data-unit="min" aria-label="Rest between sets minutes" value="0">
-                  <span class="value-unit">m</span>
-                </div>
-                <button class="step-btn step-btn-sm" type="button" data-action="inc" data-field="setRest" data-unit="min" aria-label="Increase rest between sets minutes">+</button>
-              </div>
-              <div class="stepper-controls">
-                <button class="step-btn step-btn-sm" type="button" data-action="dec" data-field="setRest" data-unit="sec" aria-label="Decrease rest between sets seconds">−</button>
-                <div class="value-wrap value-wrap-sm">
-                  <input id="input-setRest-sec" class="value-input value-input-sm" type="text" inputmode="numeric" pattern="[0-9]*" data-field="setRest" data-unit="sec" aria-label="Rest between sets seconds" value="0">
-                  <span class="value-unit">s</span>
-                </div>
-                <button class="step-btn step-btn-sm" type="button" data-action="inc" data-field="setRest" data-unit="sec" aria-label="Increase rest between sets seconds">+</button>
-              </div>
-            </div>
+            <p id="custom-set-rest-hint" class="set-rest-hint" hidden>Increase Sets to 2 or more to customize rest between sets.</p>
+            <div id="custom-set-rest-list" class="custom-set-rest-list" hidden></div>
           </div>
         </div>
 
